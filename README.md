@@ -6,7 +6,7 @@
 ![Arduino](https://img.shields.io/badge/Framework-Arduino-00979D?logo=arduino&logoColor=white)
 ![Sensors](https://img.shields.io/badge/Sensors-DHT11%20%7C%20GPS%20%7C%20MQ--3-orange)
 
-RescueBot is an **ESP32-powered phone-controlled rover**. Connect the ESP32 to a 2.4 GHz phone hotspot, open its local address in a browser, and use the on-screen controls. The robot also shows sensor readings and periodically posts them to a configured AWS endpoint.
+RescueBot is an **ESP32-powered phone-controlled rover**. Connect the ESP32 to a 2.4 GHz phone hotspot, open its local address in a browser, and use the on-screen controls. We built a live dashboard into the ESP32 sketch, and the ESP32 periodically sends sensor readings to an AWS API Gateway endpoint.
 
 ## ✨ Features
 
@@ -72,14 +72,46 @@ flowchart LR
 
 The browser sends movement commands while a direction is held. The ESP32 automatically stops if it has not received a command for **500 ms**.
 
-## 📟 Dashboard and data
+## 📟 Dashboards
+
+**Local ESP32 controller:** The sketch contains a web page served directly by the ESP32. Open its local IP address on a phone connected to the same hotspot to use the driving controls and see distance, temperature, humidity, gas, GPS, and the latest AWS HTTP status.
+
+**AWS-hosted live dashboard:** [Open the RescueBot dashboard](https://d8egmdpkuitf6.cloudfront.net/). This CloudFront site presents sensor data delivered through the AWS side of the project.
+
+![Screenshot of the AWS-hosted RescueBot live dashboard showing sensor readings and GPS status](assets/rescuebot-dashboard.png)
+
+The local page refreshes its readings from the ESP32's `/data` route about once per second. It sends movement commands to `/cmd?c=F` (`F`, `B`, `L`, `R`, or `S`) while you hold a control. If commands stop arriving for 500 ms, the ESP32 stops the motors.
+
+## ☁️ AWS data upload
+
+The sketch sends sensor data from the ESP32 to the configured **AWS API Gateway HTTPS endpoint**. It attempts an upload about every five seconds, using an HTTP `POST` with a JSON body. When configured, the API key is sent in the `x-api-key` header.
+
+Example payload shape:
+
+```json
+{
+  "device_id": "your-device-id",
+  "temperature": 24.5,
+  "humidity": 60,
+  "distance": 32.1,
+  "gas_value": 1200,
+  "gps_fix": true,
+  "latitude": -33.8688,
+  "longitude": 151.2093,
+  "satellites": 8
+}
+```
+
+Unavailable sensor or GPS readings are sent as `null`. The dashboard displays the latest HTTP result from the upload attempt. **This project contains the ESP32 client and local dashboard; it does not create or configure the AWS API, Lambda function, database, or cloud dashboard.** Those AWS services must be set up separately to receive and use the readings. Configure your own endpoint and API key, and do not commit real credentials.
+
+🔐 The sketch currently disables TLS certificate verification for its HTTPS request. This is convenient for testing, but should be replaced with certificate validation before relying on the connection for sensitive data.
+
+## 📡 Local routes
 
 - Open `/` for the controller and live dashboard.
 - `/cmd?c=F` sends a movement command (`F`, `B`, `L`, `R`, or `S`).
 - `/data` returns the latest sensor, GPS, motor, and AWS status as JSON.
 - Sensor readings refresh about once per second; AWS uploads are attempted about every five seconds.
-
-📦 Uploaded readings include the device ID, temperature, humidity, distance, gas value, GPS fix, and—when available—coordinates and satellite count.
 
 ## 🛠️ Troubleshooting
 
@@ -89,4 +121,3 @@ The browser sends movement commands while a direction is held. The ESP32 automat
 - **AWS status is an error?** Check the configured URL, API key, route, and backend logs.
 - **Unexpected distance values?** Check the echo voltage divider and sensor wiring.
 
-🔐 **Security note:** The sketch currently disables TLS certificate verification for its HTTPS request. This is convenient for testing, but should be replaced with certificate validation before relying on the connection for sensitive data.
